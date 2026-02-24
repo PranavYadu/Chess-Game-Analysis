@@ -2629,7 +2629,7 @@ body {
 }
 
 .board-analysis-layout .game-meta-panel {
-  padding-top: 0 !important;
+  padding-top: 30px !important;
 }
 
 .board-analysis-layout .move-panel-shell {

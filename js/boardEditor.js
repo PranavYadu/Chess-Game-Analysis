@@ -177,7 +177,8 @@ function loadBoardEditor() {
 
   function getPositionObject() {
     if (editorPosition === 'start') return getStartPositionObject();
-    var current = (editorBoard && typeof editorBoard.position === 'function') ? editorBoard.position() : editorPosition;
+    if (editorPosition && typeof editorPosition === 'object') return clonePosition(editorPosition);
+    var current = (editorBoard && typeof editorBoard.position === 'function') ? editorBoard.position() : {};
     if (!current || typeof current !== 'object') return {};
     return clonePosition(current);
   }
@@ -569,7 +570,7 @@ function loadBoardEditor() {
     }
     if (doneBtn) {
       doneBtn.addEventListener('click', function() {
-        var currentPos = (editorBoard && typeof editorBoard.position === 'function') ? editorBoard.position() : editorPosition;
+        var currentPos = getPositionObject();
         var pieceCount = (currentPos && typeof currentPos === 'object') ? Object.keys(currentPos).length : 0;
         if (pieceCount === 0) return;
         if (!hasMinKings(currentPos)) return;

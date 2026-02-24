@@ -7,6 +7,9 @@ function loadBoardAnalysis() {
     <div class="game-screen-layout start-review-layout board-analysis-layout">
       <div class="center-board">
         <div class="board-timer-layout">
+          <div class="board-timer-row review-timer-row" id="ba-capture-row-top">
+            <div class="capture-strip" id="ba-captured-top"></div>
+          </div>
           <div class="start-review-board-wrap">
             <div class="sr-eval-wrap">
               <div class="sr-eval-bar" id="ba-eval-bar">
@@ -29,6 +32,9 @@ function loadBoardAnalysis() {
                 </div>
               </div>
             </div>
+          </div>
+          <div class="board-timer-row board-timer-row-bottom review-timer-row" id="ba-capture-row-bottom">
+            <div class="capture-strip" id="ba-captured-bottom"></div>
           </div>
         </div>
       </div>
@@ -101,6 +107,30 @@ function loadBoardAnalysis() {
     var nameMap = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
     var name = nameMap[String(pieceCode || 'p').toLowerCase()] || 'pawn';
     return 'chessboard/img/' + colorName + '/' + name + '.png';
+  }
+
+  function getCapturedPoints(list) {
+    var piecePointMap = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+    return (list || []).reduce(function(sum, pieceCode) {
+      return sum + (piecePointMap[String(pieceCode || '').toLowerCase()] || 0);
+    }, 0);
+  }
+
+  function renderCaptureStrip(containerEl, capturedList, capturedColor) {
+    if (!containerEl) return;
+    containerEl.innerHTML = '';
+    var pieceOrder = { p: 0, n: 1, b: 2, r: 3, q: 4, k: 5 };
+    var grouped = (capturedList || []).slice().sort(function(a, b) {
+      return (pieceOrder[a] ?? 99) - (pieceOrder[b] ?? 99);
+    });
+    grouped.forEach(function(pieceCode, idx) {
+      var img = document.createElement('img');
+      img.className = 'capture-piece-img';
+      if (idx > 0 && grouped[idx - 1] === pieceCode) img.classList.add('capture-piece-tight');
+      img.src = pieceImgPath(capturedColor, pieceCode);
+      img.alt = pieceCode;
+      containerEl.appendChild(img);
+    });
   }
 
   function preloadPieceAssets() {
@@ -360,6 +390,8 @@ function loadBoardAnalysis() {
     var resultTitleEl = document.getElementById('ba-result-title');
     var resultCloseBtnEl = document.getElementById('ba-result-close-btn');
     var homeBtnEl = document.getElementById('ba-home-btn');
+    var capturedTopEl = document.getElementById('ba-captured-top');
+    var capturedBottomEl = document.getElementById('ba-captured-bottom');
     var CHECK_PULSE_DELAY_MS = 100;
     var GAME_END_POPUP_DELAY_MS = 1120;
     var checkPulseDelayId = null;
@@ -893,6 +925,7 @@ function loadBoardAnalysis() {
 
     function syncAfterMove(lastMove, annotation) {
       board.position(game.fen(), false);
+      renderCapturedPieces();
       renderMoveList();
       clearLegalMoves();
       selectedSquare = null;
@@ -906,6 +939,57 @@ function loadBoardAnalysis() {
       requestAnimationFrame(requestBestArrow);
       evaluateGameState();
       updateActionButtonsState();
+    }
+
+    function getCapturedState() {
+      var capturedByWhite = [];
+      var capturedByBlack = [];
+      var hist = game.history({ verbose: true }) || [];
+      for (var i = 0; i < hist.length; i++) {
+        var mv = hist[i];
+        var cap = mv && mv.captured ? String(mv.captured).toLowerCase() : '';
+        if (!cap) continue;
+        if (mv.color === 'w') capturedByWhite.push(cap);
+        else capturedByBlack.push(cap);
+      }
+      return { byWhite: capturedByWhite, byBlack: capturedByBlack };
+    }
+
+    function renderCapturedPieces() {
+      var state = getCapturedState();
+      var ori = board && typeof board.orientation === 'function' ? board.orientation() : boardOrientation;
+      var topColor = ori === 'black' ? 'w' : 'b';
+      var bottomColor = topColor === 'w' ? 'b' : 'w';
+      var topCapturedBy = topColor === 'w' ? state.byWhite : state.byBlack;
+      var bottomCapturedBy = bottomColor === 'w' ? state.byWhite : state.byBlack;
+      var topCapturedColor = topColor === 'w' ? 'b' : 'w';
+      var bottomCapturedColor = bottomColor === 'w' ? 'b' : 'w';
+
+      renderCaptureStrip(capturedTopEl, topCapturedBy, topCapturedColor);
+      renderCaptureStrip(capturedBottomEl, bottomCapturedBy, bottomCapturedColor);
+
+      var whiteGain = getCapturedPoints(state.byWhite);
+      var blackGain = getCapturedPoints(state.byBlack);
+      var diff = whiteGain - blackGain;
+
+      if (capturedTopEl) {
+        capturedTopEl.classList.remove('has-lead');
+        capturedTopEl.removeAttribute('data-lead');
+      }
+      if (capturedBottomEl) {
+        capturedBottomEl.classList.remove('has-lead');
+        capturedBottomEl.removeAttribute('data-lead');
+      }
+
+      var whiteLeadEl = topColor === 'w' ? capturedTopEl : capturedBottomEl;
+      var blackLeadEl = topColor === 'b' ? capturedTopEl : capturedBottomEl;
+      if (diff > 0 && whiteLeadEl) {
+        whiteLeadEl.classList.add('has-lead');
+        whiteLeadEl.setAttribute('data-lead', '+' + diff);
+      } else if (diff < 0 && blackLeadEl) {
+        blackLeadEl.classList.add('has-lead');
+        blackLeadEl.setAttribute('data-lead', '+' + Math.abs(diff));
+      }
     }
 
     function annotateLatestMove(meta) {
@@ -1161,6 +1245,7 @@ function loadBoardAnalysis() {
     if (flipBtn) {
       flipBtn.addEventListener('click', function() {
         if (board && typeof board.flip === 'function') board.flip();
+        renderCapturedPieces();
         var last = game.history({ verbose: true });
         setLatestBoardBadge(last[last.length - 1] || null);
         clearGameEndDecor();
@@ -1235,6 +1320,7 @@ function loadBoardAnalysis() {
     });
 
     renderMoveList();
+    renderCapturedPieces();
     requestBestArrow();
     evaluateGameState();
     updateActionButtonsState();
